@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Elemental Nexus: Evolution</title>
+    <style>
+        :root {
+            --bg-color: #050508;
+            --panel-bg: rgba(10, 10, 15, 0.9);
+            --border-color: rgba(255, 255, 255, 0.15);
+            --text-color: #ffffff;
+            --text-muted: #aaa;
+            --item-hover: rgba(255, 255, 255, 0.1);
+            --accent: #00ffcc;
+        }
+
+        [data-theme="day"] {
+            --bg-color: #f0f0f5;
+            --panel-bg: rgba(255, 255, 255, 0.95);
+            --border-color: rgba(0, 0, 0, 0.15);
+            --text-color: #1a1a24;
+            --text-muted: #555;
+            --item-hover: rgba(0, 0, 0, 0.05);
+            --accent: #7000ff;
+        }
+
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        body, html { margin: 0; padding: 0; overflow: hidden; background-color: var(--bg-color); font-family: 'Segoe UI', system-ui, sans-serif; color: var(--text-color); transition: background-color 0.5s ease; touch-action: none; }
+        #canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+
+        /* Переключатель темы */
+        #theme-toggle { position: absolute; top: 20px; left: 20px; width: 50px; height: 50px; background: var(--panel-bg); border: 2px solid var(--border-color); border-radius: 50%; cursor: pointer; font-size: 24px; display: flex; align-items: center; justify-content: center; z-index: 100; box-shadow: 0 4px 15px rgba(0,0,0,0.3); transition: all 0.3s ease; }
+        #theme-toggle:hover { transform: scale(1.1); border-color: var(--accent); }
+
+        /* Боковое меню */
+        #sidebar { position: absolute; top: 0; right: -350px; width: 350px; height: 100%; background: var(--panel-bg); backdrop-filter: blur(15px); border-left: 1px solid var(--border-color); transition: right 0.4s cubic-bezier(0.1, 0.9, 0.2, 1); display: flex; flex-direction: column; z-index: 10; box-shadow: -5px 0 30px rgba(0,0,0,0.5); }
+        #sidebar.open { right: 0; }
+        #sidebar-toggle { position: absolute; left: -60px; top: 20px; width: 60px; height: 60px; background: var(--panel-bg); border: 2px solid var(--border-color); border-right: none; border-radius: 15px 0 0 15px; cursor: pointer; font-size: 28px; display: flex; align-items: center; justify-content: center; box-shadow: -4px 4px 10px rgba(0,0,0,0.2); transition: 0.2s; }
+        #sidebar-toggle:hover { width: 65px; left: -65px; background: var(--item-hover); }
+
+        /* Вкладки */
+        .tabs { display: flex; border-bottom: 1px solid var(--border-color); background: rgba(0,0,0,0.1); margin-top: 15px;}
+        .tab-btn { flex: 1; padding: 12px 5px; background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 12px; font-weight: bold; transition: all 0.2s; }
+        .tab-btn.active { color: var(--text-color); border-bottom: 3px solid var(--accent); background: rgba(150,150,150,0.05); }
+
+        /* Контент вкладок */
+        .tab-content { flex: 1; overflow-y: auto; padding: 15px; display: none; }
+        .tab-content.active { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-content: start; }
+        .tab-content#settings-tab.active { display: flex; flex-direction: column; gap: 15px; }
+
+        .menu-item { background: rgba(150,150,150,0.05); border: 1px solid var(--border-color); border-radius: 12px; padding: 10px; text-align: center; cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+        .menu-item:hover { background: var(--item-hover); transform: translateY(-3px); border-color: var(--accent); box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .menu-item .emoji { font-size: 28px; }
+        .menu-item .name { font-size: 11px; font-weight: 600; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        /* Книга */
+        #book-tab.active { display: grid !important; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+        .book-item { aspect-ratio: 1; background: rgba(150,150,150,0.1); border: 1px solid rgba(150,150,150,0.2); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 22px; filter: grayscale(100%) opacity(0.2); transition: 0.3s; }
+        .book-item.unlocked { filter: grayscale(0%) opacity(1); background: rgba(255,255,255,0.05); border-color: var(--accent); }
+
+        /* Настройки (Кнопки) */
+        .btn-action { background: var(--panel-bg); color: var(--text-color); border: 2px solid var(--border-color); padding: 15px; border-radius: 12px; font-size: 14px; font-weight: bold; cursor: pointer; transition: 0.2s; text-align: center; }
+        .btn-action:hover { background: var(--accent); color: #050508; }
+        .btn-danger { border-color: #ff3366; color: #ff3366; }
+        .btn-danger:hover { background: #ff3366; color: #fff; }
+
+        /* Поп-апы */
+        #notification { position: absolute; top: 10%; left: 50%; transform: translate(-50%, -20px) scale(0.9); background: var(--panel-bg); border: 2px solid var(--accent); backdrop-filter: blur(20px); padding: 20px 40px; border-radius: 50px; opacity: 0; transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); text-align: center; z-index: 1000; box-shadow: 0 10px 40px rgba(0,0,0,0.3); pointer-events: none; }
+        #notification.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    </style>
+</head>
+<body>
+
+    <button id="theme-toggle" title="Сменить тему">🌙</button>
+    <div id="notification"></div>
+    
+    <div id="sidebar" class="open">
+        <div id="sidebar-toggle">🪐</div>
+        
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab(event, 'nexus-tab')">🧬 Нексус</button>
+            <button class="tab-btn" onclick="switchTab(event, 'states-tab')">🌀 Состояния</button>
+            <button class="tab-btn" id="book-btn" onclick="switchTab(event, 'book-tab')">📖 Книга</button>
+            <button class="tab-btn" onclick="switchTab(event, 'settings-tab')">⚙️ Настройки</button>
+        </div>
+
+        <div id="nexus-tab" class="tab-content active"></div>
+        <div id="states-tab" class="tab-content"></div>
+        <div id="book-tab" class="tab-content"></div>
+        <div id="settings-tab" class="tab-content">
+            <h3 style="margin:0 0 10px 0; font-size: 16px;">Звук и Музыка</h3>
+            <div class="btn-action" id="mute-btn" onclick="game.soundManager.toggleMute()">🔊 Звук: Вкл</div>
+            <h3 style="margin:10px 0; font-size: 16px;">Управление полем</h3>
+            <div class="btn-action" onclick="game.clearField()">🧹 Очистить поле</div>
+            <div class="btn-action" onclick="game.arrangeElements()">🧲 Упорядочить элементы</div>
+            <h3 style="margin:10px 0; font-size: 16px;">Система</h3>
+            <div class="btn-action btn-danger" onclick="game.resetProgress()">⚠️ Сбросить весь прогресс</div>
+        </div>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+<script>
+const ElementDB = {
+    1: { name: "Огонь", emoji: "🔥", type: "nature", recipe: null },
+    2: { name: "Вода", emoji: "💧", type: "nature", recipe: null },
+    3: { name: "Земля", emoji: "🌱", type: "nature", recipe: null },
+    4: { name: "Воздух", emoji: "💨", type: "nature", recipe: null },
+    
+    50: { name: "Холод", emoji: "❄️", type: "state", recipe: null },
+    51: { name: "Тепло", emoji: "☀️", type: "state", recipe: null },
+    52: { name: "Электричество", emoji: "⚡", type: "state", recipe: null },
+
+    5: { name: "Лава", emoji: "🌋", type: "nature", recipe: [1, 3] },
+    6: { name: "Пар", emoji: "♨️", type: "nature", recipe: [1, 2] },
+    7: { name: "Грязь", emoji: "🟤", type: "nature", recipe: [2, 3] },
+    8: { name: "Пыль", emoji: "🌫️", type: "nature", recipe: [3, 4] },
+    9: { name: "Завихрение", emoji: "🌀", type: "weather", recipe: [4, 4] },
+    10: { name: "Облако", emoji: "☁️", type: "weather", recipe: [6, 4] },
+    11: { name: "Песок", emoji: "🏖️", type: "nature", recipe: [2, 8] },
+    
+    12: { name: "Лед", emoji: "🧊", type: "nature", recipe: [2, 50] },
+    13: { name: "Снег", emoji: "🌨️", type: "weather", recipe: [10, 50] },
+    14: { name: "Молния", emoji: "🌩️", type: "weather", recipe: [10, 52] },
+
+    15: { name: "Космос", emoji: "🌌", type: "nature", recipe: [4, 50] },
+    16: { name: "Звезда", emoji: "⭐", type: "nature", recipe: [15, 51] },
+    17: { name: "Солнце", emoji: "☀️", type: "nature", recipe: [16, 1] },
+    18: { name: "Черная дыра", emoji: "🕳️", type: "nature", recipe: [16, 50] },
+
+    19: { name: "Жизнь", emoji: "🧬", type: "nature", recipe: [2, 52] },
+    20: { name: "Бактерия", emoji: "🦠", type: "nature", recipe: [19, 7] },
+    21: { name: "Растение", emoji: "🌿", type: "nature", recipe: [19, 3] },
+    22: { name: "Дерево", emoji: "🌳", type: "nature", recipe: [21, 3] },
+    23: { name: "Кукуруза", emoji: "🌽", type: "nature", recipe: [21, 51] },
+    24: { name: "Птица", emoji: "🕊️", type: "nature", recipe: [19, 4] },
+    25: { name: "Волнистый попугай", emoji: "🦜", type: "nature", recipe: [24, 51] },
+    26: { name: "Зверь", emoji: "🐺", type: "nature", recipe: [19, 3] },
+    
+    27: { name: "Стекло", emoji: "🪟", type: "tech", recipe: [11, 1] },
+    28: { name: "Лампочка", emoji: "💡", type: "tech", recipe: [27, 52] },
+    29: { name: "Кремний", emoji: "🪨", type: "tech", recipe: [11, 52] },
+    30: { name: "Микрочип", emoji: "🖧", type: "tech", recipe: [29, 52] },
+    31: { name: "Монитор", emoji: "🖥️", type: "tech", recipe: [27, 30] },
+    32: { name: "Процессор Intel Xeon", emoji: "🧠", type: "tech", recipe: [30, 50] },
+    33: { name: "Видеокарта Radeon RX 570", emoji: "🎮", type: "tech", recipe: [30, 1] },
+    
+    34: { name: "Человек", emoji: "🧍", type: "nature", recipe: [26, 28] },
+    35: { name: "Геймер", emoji: "🎧", type: "nature", recipe: [34, 33] }
+};
+
+class SoundManager {
+    constructor() {
+        this.ctx = null;
+        this.isMuted = localStorage.getItem('en_mute') === 'true';
+        this.musicTimeout = null;
+        this.isPlayingAmbient = false;
+        
+        const btn = document.getElementById('mute-btn');
+        if(btn) btn.innerText = this.isMuted ? '🔇 Звук: Выкл' : '🔊 Звук: Вкл';
+    }
+    
+    init() {
+        if (!this.ctx && !this.isMuted) {
+            this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    toggleMute() {
+        this.isMuted = !this.isMuted;
+        localStorage.setItem('en_mute', this.isMuted);
+        document.getElementById('mute-btn').innerText = this.isMuted ? '🔇 Звук: Выкл' : '🔊 Звук: Вкл';
+        
+        if (!this.isMuted) {
+            this.init();
+            this.startAmbient();
+        } else {
+            clearTimeout(this.musicTimeout);
+            this.isPlayingAmbient = false;
+            if(this.ctx) this.ctx.suspend();
+        }
+    }
+
+    startAmbient() {
+        if (this.isMuted || this.isPlayingAmbient) return;
+        this.init();
+        if(!this.ctx) return;
+        
+        this.isPlayingAmbient = true;
+
+        const playDrone = () => {
+            if (this.isMuted) {
+                this.isPlayingAmbient = false;
+                return;
+            }
+            const osc = this.ctx.createOscillator();
+            const osc2 = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            const filter = this.ctx.createBiquadFilter();
+            
+            const notes = [130.81, 146.83, 164.81, 196.00, 220.00];
+            const randomFreq = notes[Math.floor(Math.random() * notes.length)] / 1.5;
+            
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(randomFreq, this.ctx.currentTime);
+            
+            osc2.type = 'triangle';
+            osc2.frequency.setValueAtTime(randomFreq * 1.5, this.ctx.currentTime);
+            
+            gain.gain.setValueAtTime(0, this.ctx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.02, this.ctx.currentTime + 3);
+            gain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 7);
+            
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(400, this.ctx.currentTime);
+            
+            osc.connect(gain);
+            osc2.connect(gain);
+            gain.connect(filter);
+            filter.connect(this.ctx.destination);
+            
+            osc.start(this.ctx.currentTime);
+            osc2.start(this.ctx.currentTime);
+            osc.stop(this.ctx.currentTime + 7);
+            osc2.stop(this.ctx.currentTime + 7);
+            
+            this.musicTimeout = setTimeout(playDrone, 5000);
+        };
+        
+        playDrone();
+    }
+
+    playSuccess() {
+        if (this.isMuted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(400, now);
+        osc.frequency.exponentialRampToValueAtTime(800, now + 0.1);
+        osc.frequency.exponentialRampToValueAtTime(1200, now + 0.25);
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.35);
+    }
+
+    playError() {
+        if (this.isMuted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.linearRampToValueAtTime(90, now + 0.15);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.2);
+    }
+}
+
+class ThemeManager {
+    constructor() {
+        this.theme = localStorage.getItem('en_theme') || 'night';
+        this.btn = document.getElementById('theme-toggle');
+        this.btn.addEventListener('click', () => this.toggle());
+        this.applyTheme();
+    }
+    toggle() {
+        this.theme = this.theme === 'night' ? 'day' : 'night';
+        localStorage.setItem('en_theme', this.theme);
+        this.applyTheme();
+    }
+    applyTheme() {
+        document.body.setAttribute('data-theme', this.theme);
+        this.btn.innerText = this.theme === 'night' ? '🌙' : '☀️';
+    }
+    getCanvasColors() {
+        if (this.theme === 'night') {
+            return { bg: '#050508', line: '#00ffcc', nodes: '#14141e', text: '#ccc', stroke: 'rgba(255,255,255,0.4)', glowAccent: '#00ffcc' };
+        } else {
+            return { bg: '#f0f0f5', line: '#7000ff', nodes: '#ffffff', text: '#333', stroke: 'rgba(0,0,0,0.4)', glowAccent: '#7000ff' };
+        }
+    }
+}
+
+class Particle {
+    constructor(x, y, color) {
+        this.x = x; this.y = y;
+        this.vx = (Math.random() - 0.5) * 8;
+        this.vy = (Math.random() - 0.5) * 8;
+        this.life = 1;
+        this.color = color;
+    }
+    update() {
+        this.x += this.vx; this.y += this.vy;
+        this.life -= 0.03;
+    }
+    draw(ctx) {
+        ctx.fillStyle = this.color;
+        ctx.globalAlpha = Math.max(0, this.life);
+        ctx.beginPath(); ctx.arc(this.x, this.y, 3, 0, Math.PI*2); ctx.fill();
+        ctx.globalAlpha = 1;
+    }
+}
+
+class PlacedElement {
+    constructor(id, x, y) {
+        this.id = id;
+        this.config = ElementDB[id];
+        this.x = x;
+        this.y = y;
+        this.vx = 0;
+        this.vy = 0;
+        this.radius = 35;
+        this.targetScale = 1;
+        this.scale = 0.1;
+    }
+    isMouseOver(mx, my) {
+        return Math.hypot(this.x - mx, this.y - my) <= this.radius + 10;
+    }
+    updatePhysics() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vx *= 0.85;
+        this.vy *= 0.85;
+    }
+    draw(ctx, colors, isGlowing) {
+        this.scale += (this.targetScale - this.scale) * 0.2;
+        
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.scale(this.scale, this.scale);
+
+        ctx.fillStyle = colors.nodes;
+        ctx.strokeStyle = isGlowing ? colors.glowAccent : colors.stroke;
+        ctx.lineWidth = isGlowing ? 4 : (this.config.type === 'state' ? 4 : 2);
+        
+        ctx.shadowBlur = isGlowing ? 25 : 10;
+        ctx.shadowColor = isGlowing ? colors.glowAccent : "rgba(0,0,0,0.3)";
+
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+        ctx.font = "30px 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(this.config.emoji, 0, 0);
+
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.fillStyle = colors.text;
+        ctx.fillText(this.config.name, 0, this.radius + 18);
+        ctx.restore();
+    }
+}
+
+class GameEngine {
+    constructor() {
+        this.canvas = document.getElementById('canvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.themeManager = new ThemeManager();
+        this.soundManager = new SoundManager();
+        
+        this.unlockedIDs = [1, 2, 3, 4, 50, 51, 52];
+        try {
+            const saved = localStorage.getItem('en_unlocked');
+            if (saved) this.unlockedIDs = JSON.parse(saved);
+        } catch(e) {}
+        
+        this.placedElements = [];
+        this.particles = [];
+        this.draggedElement = null;
+        
+        this.stars = Array.from({length: 150}, () => ({
+            x: Math.random(), 
+            y: Math.random(), 
+            size: Math.random() * 1.5,
+            alpha: Math.random()
+        }));
+
+        this.resizeCanvas();
+        this.initUI();
+        this.initEvents();
+        this.loadField();
+        this.loop();
+    }
+
+    getSpawnCenter() {
+        const sidebar = document.getElementById('sidebar');
+        const sidebarWidth = (sidebar && sidebar.classList.contains('open')) ? 350 : 0;
+        return {
+            x: (this.canvas.width - sidebarWidth) / 2,
+            y: this.canvas.height / 2
+        };
+    }
+
+    saveField() {
+        const fieldData = this.placedElements.map(el => ({ id: el.id, x: el.x, y: el.y }));
+        localStorage.setItem('en_field', JSON.stringify(fieldData));
+    }
+    
+    loadField() {
+        let data = null;
+        try { data = JSON.parse(localStorage.getItem('en_field')); } catch(e) {}
+        
+        if (data && data.length > 0) {
+            data.forEach(item => {
+                if (ElementDB[item.id]) this.placedElements.push(new PlacedElement(item.id, item.x, item.y));
+            });
+        } else {
+            const center = this.getSpawnCenter();
+            this.spawnElementOnField(1, center.x - 60, center.y);
+            this.spawnElementOnField(3, center.x + 60, center.y);
+        }
+    }
+
+    clearField() { this.placedElements = []; this.saveField(); }
+    
+    arrangeElements() {
+        const center = this.getSpawnCenter();
+        let cols = Math.floor((this.canvas.width - (document.getElementById('sidebar').classList.contains('open') ? 400 : 100)) / 100);
+        if (cols < 1) cols = 1;
+        this.placedElements.forEach((el, i) => {
+            el.x = 80 + (i % cols) * 100;
+            el.y = 100 + Math.floor(i / cols) * 100;
+            el.vx = 0; el.vy = 0;
+        });
+        this.saveField();
+    }
+    
+    resetProgress() {
+        if(confirm("Точно удалить весь прогресс? Это необратимо!")) {
+            localStorage.clear();
+            location.reload();
+        }
+    }
+
+    resizeCanvas() {
+        this.canvas.width = window.innerWidth;
+        this.canvas.height = window.innerHeight;
+    }
+
+    initUI() {
+        const nexusTab = document.getElementById('nexus-tab');
+        const statesTab = document.getElementById('states-tab');
+        const bookTab = document.getElementById('book-tab');
+        
+        nexusTab.innerHTML = ''; statesTab.innerHTML = ''; bookTab.innerHTML = '';
+
+        this.unlockedIDs.forEach(id => {
+            const data = ElementDB[id];
+            if(!data) return;
+            const div = document.createElement('div');
+            div.className = 'menu-item';
+            div.innerHTML = `<span class="emoji">${data.emoji}</span><span class="name">${data.name}</span>`;
+            
+            div.addEventListener('click', () => {
+                const center = this.getSpawnCenter();
+                this.spawnElementOnField(id, center.x + (Math.random()*60-30), center.y + (Math.random()*60-30));
+                this.saveField();
+            });
+            
+            if (data.type === 'state') statesTab.appendChild(div);
+            else nexusTab.appendChild(div);
+        });
+
+        const totalElements = Object.keys(ElementDB).length;
+        document.getElementById('book-btn').innerText = `📖 Книга (${this.unlockedIDs.length}/${totalElements})`;
+        
+        for (let key in ElementDB) {
+            let id = parseInt(key);
+            const isUnlocked = this.unlockedIDs.includes(id);
+            const item = document.createElement('div');
+            item.className = `book-item ${isUnlocked ? 'unlocked' : ''}`;
+            item.innerHTML = isUnlocked ? ElementDB[id].emoji : "❓";
+            item.title = isUnlocked ? ElementDB[id].name : "Неизвестно";
+            bookTab.appendChild(item);
+        }
+    }
+
+    spawnElementOnField(id, x, y) {
+        this.placedElements.push(new PlacedElement(id, x, y));
+    }
+
+    unlockElement(id) {
+        if (!this.unlockedIDs.includes(id)) {
+            this.unlockedIDs.push(id);
+            localStorage.setItem('en_unlocked', JSON.stringify(this.unlockedIDs));
+            this.initUI();
+        }
+    }
+
+    initEvents() {
+        window.addEventListener('resize', () => this.resizeCanvas());
+        document.getElementById('sidebar-toggle').addEventListener('click', () => {
+            document.getElementById('sidebar').classList.toggle('open');
+        });
+
+        const getCanvasCoords = (e) => {
+            const rect = this.canvas.getBoundingClientRect();
+            return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        };
+
+        this.canvas.addEventListener('pointerdown', (e) => {
+            const pos = getCanvasCoords(e);
+            for (let i = this.placedElements.length - 1; i >= 0; i--) {
+                if (this.placedElements[i].isMouseOver(pos.x, pos.y)) {
+                    this.draggedElement = this.placedElements[i];
+                    this.draggedElement.targetScale = 1.15;
+                    this.placedElements.splice(i, 1);
+                    this.placedElements.push(this.draggedElement);
+                    this.canvas.setPointerCapture(e.pointerId);
+                    break;
+                }
+            }
+        });
+
+        this.canvas.addEventListener('pointermove', (e) => {
+            if (this.draggedElement) {
+                const pos = getCanvasCoords(e);
+                this.draggedElement.x = Math.max(35, Math.min(this.canvas.width - 35, pos.x));
+                this.draggedElement.y = Math.max(35, Math.min(this.canvas.height - 35, pos.y));
+            }
+        });
+
+        const endDrag = (e) => {
+            if (!this.draggedElement) return;
+            this.draggedElement.targetScale = 1.0;
+            const dragged = this.draggedElement;
+            this.draggedElement = null;
+            try { this.canvas.releasePointerCapture(e.pointerId); } catch(err) {}
+            
+            let match = null;
+            for (let el of this.placedElements) {
+                if (el !== dragged && Math.hypot(el.x - dragged.x, el.y - dragged.y) < 65) {
+                    match = el;
+                    break;
+                }
+            }
+
+            if (match) this.craft(dragged, match);
+            this.saveField();
+        };
+
+        this.canvas.addEventListener('pointerup', endDrag);
+        this.canvas.addEventListener('pointercancel', endDrag);
+
+        this.canvas.addEventListener('dblclick', (e) => {
+            const pos = getCanvasCoords(e);
+            for (let i = this.placedElements.length - 1; i >= 0; i--) {
+                if (this.placedElements[i].isMouseOver(pos.x, pos.y)) {
+                    const colors = this.themeManager.getCanvasColors();
+                    for(let p=0; p<15; p++) {
+                        this.particles.push(new Particle(this.placedElements[i].x, this.placedElements[i].y, '#ff3366'));
+                    }
+                    this.placedElements.splice(i, 1);
+                    this.saveField();
+                    this.soundManager.playError();
+                    break;
+                }
+            }
+        });
+    }
+
+    craft(el1, el2) {
+        let id1 = el1.id, id2 = el2.id;
+        let resultID = null;
+
+        for (let key in ElementDB) {
+            let r = ElementDB[key].recipe;
+            if (r && ((r[0] == id1 && r[1] == id2) || (r[0] == id2 && r[1] == id1))) {
+                resultID = parseInt(key); break;
+            }
+        }
+
+        if (resultID) {
+            this.soundManager.playSuccess();
+            for(let i=0; i<25; i++) this.particles.push(new Particle(el2.x, el2.y, this.themeManager.getCanvasColors().line));
+            
+            this.placedElements = this.placedElements.filter(el => el !== el1 && el !== el2);
+            this.spawnElementOnField(resultID, el2.x, el2.y);
+            
+            if (!this.unlockedIDs.includes(resultID)) {
+                this.unlockElement(resultID);
+                this.triggerNotification(`НОВОЕ ОТКРЫТИЕ!<br><span style="font-size:40px;">${ElementDB[resultID].emoji}</span><br><b>${ElementDB[resultID].name}</b>`);
+            }
+        } else {
+            this.soundManager.playError();
+            const angle = Math.atan2(el1.y - el2.y, el1.x - el2.x);
+            const force = 12;
+            el1.vx = Math.cos(angle) * force;
+            el1.vy = Math.sin(angle) * force;
+            el2.vx = -Math.cos(angle) * force;
+            el2.vy = -Math.sin(angle) * force;
+        }
+    }
+
+    triggerNotification(htmlText) {
+        const notif = document.getElementById('notification');
+        notif.innerHTML = htmlText;
+        notif.classList.add('show');
+        setTimeout(() => notif.classList.remove('show'), 3000);
+    }
+
+    drawConnections(colors) {
+        if (!this.draggedElement) return;
+        this.placedElements.forEach(el => {
+            if (el === this.draggedElement) return;
+
+            let possible = false;
+            for (let key in ElementDB) {
+                let r = ElementDB[key].recipe;
+                if (r && ((r[0] == this.draggedElement.id && r[1] == el.id) || (r[0] == el.id && r[1] == this.draggedElement.id))) {
+                    possible = true; break;
+                }
+            }
+
+            if (possible) {
+                let dist = Math.hypot(el.x - this.draggedElement.x, el.y - this.draggedElement.y);
+                if(dist < 320) {
+                    let alpha = Math.max(0.1, 1 - dist / 320);
+                    this.ctx.save();
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(this.draggedElement.x, this.draggedElement.y);
+                    this.ctx.lineTo(el.x, el.y);
+                    this.ctx.strokeStyle = colors.line;
+                    this.ctx.globalAlpha = alpha;
+                    this.ctx.lineWidth = 3; 
+                    this.ctx.stroke();
+                    this.ctx.restore();
+                }
+            }
+        });
+    }
+
+    drawStars() {
+        if (this.themeManager.theme !== 'night') return;
+        this.ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        this.stars.forEach(s => {
+            const twinkle = Math.abs(Math.sin(Date.now() * 0.001 * s.alpha));
+            this.ctx.globalAlpha = s.alpha * twinkle;
+            this.ctx.beginPath();
+            this.ctx.arc(s.x * this.canvas.width, s.y * this.canvas.height, s.size, 0, Math.PI*2);
+            this.ctx.fill();
+        });
+        this.ctx.globalAlpha = 1.0;
+    }
+
+    loop() {
+        const colors = this.themeManager.getCanvasColors();
+        this.ctx.fillStyle = colors.bg;
+        this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+        this.drawStars();
+
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            this.particles[i].update();
+            this.particles[i].draw(this.ctx);
+            if (this.particles[i].life <= 0) this.particles.splice(i, 1);
+        }
+
+        this.drawConnections(colors);
+        
+        this.placedElements.forEach(el => {
+            let isGlowing = false;
+            if (this.draggedElement && el !== this.draggedElement) {
+                for (let key in ElementDB) {
+                    let r = ElementDB[key].recipe;
+                    if (r && ((r[0] == this.draggedElement.id && r[1] == el.id) || (r[0] == el.id && r[1] == this.draggedElement.id))) {
+                        if (Math.hypot(el.x - this.draggedElement.x, el.y - this.draggedElement.y) < 250) {
+                            isGlowing = true;
+                        }
+                        break;
+                    }
+                }
+            }
+            if (el !== this.draggedElement) el.updatePhysics();
+            el.draw(this.ctx, colors, isGlowing);
+        });
+
+        requestAnimationFrame(() => this.loop());
+    }
+}
+
+window.switchTab = function(e, tabId) {
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+    
+    if (e && e.currentTarget) {
+        e.currentTarget.classList.add('active');
+    }
+    const targetTab = document.getElementById(tabId);
+    if (targetTab) targetTab.classList.add('active');
+}
+
+window.addEventListener('pointerdown', () => {
+    if (window.game && window.game.soundManager) {
+        window.game.soundManager.init();
+        if (!window.game.soundManager.isMuted && !window.game.soundManager.isPlayingAmbient) {
+            window.game.soundManager.startAmbient();
+        }
+    }
+}, { once: true });
+
+window.onload = () => window.game = new GameEngine();
+</script>
+</body>
+</html>
